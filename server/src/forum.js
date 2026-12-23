@@ -47,6 +47,10 @@ function sweep() {
     db.prepare('DELETE FROM uploads WHERE file=?').run(file); fs.promises.unlink(path.join(uploadDir, file)).catch(() => {});
   }
 }
+db.exec(`CREATE INDEX IF NOT EXISTS posts_root_created ON posts(root_id, created_at);
+  CREATE INDEX IF NOT EXISTS posts_author ON posts(author_id);
+  CREATE INDEX IF NOT EXISTS posts_feed ON posts(kind, deleted_at, created_at);
+  CREATE INDEX IF NOT EXISTS uploads_user ON uploads(user_id, post_id);`);
 sweep(); setInterval(sweep, 36e5).unref();
 // Trust level 1-5. Everyone starts at 3. Stars move with: the sign and size of the karma on the author's
 // posts and comments (how many people voted, and how positive the votes are), the discussion other people
@@ -64,7 +68,15 @@ function trust(id) {
   const penalty = Math.min(2, 0.35 * reports + 0.5 * removed);
   return Math.max(1, Math.min(5, Math.round(3 + mood + volume + buzz - penalty)));
 }
-const memo = () => { const m = new Map(); return id => (m.has(id) ? m.get(id) : (m.set(id, trust(id)), m.get(id))); };
+// Trust levels are cached for a minute, so a busy feed does not recalculate them for every visitor.
+const trustCache = new Map();
+const memo = () => id => {
+  const hit = trustCache.get(id);
+  if (hit && Date.now() - hit.at < 60000) return hit.v;
+  const v = trust(id); trustCache.set(id, { v, at: Date.now() });
+  if (trustCache.size > 2000) trustCache.clear();
+  return v;
+};
 db.exec('CREATE TABLE IF NOT EXISTS post_votes (post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, value INTEGER NOT NULL CHECK(value IN (-1,1)), PRIMARY KEY(post_id,user_id))');
 const audit = (actor, target, action, reason) => db.prepare('INSERT INTO moderation_audit(actor_id,target_id,action,reason,created_at) VALUES(?,?,?,?,?)').run(actor, target, action, clean(reason, 500), now());
 const isMod = u => ['moderator', 'admin'].includes(u.role);

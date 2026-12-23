@@ -12,7 +12,7 @@ This principle does not mean that code should be verbose for its own sake. It me
 
 ### Explicit Is Better Than Implicit
 
-A reader should be able to understand the behaviour of a piece of code without consulting external documentation or inferring hidden state. Paxsy's guiding philosophy is that the language must not decide for the programmer, silently insert actions, or require the programmer to memorise hidden conventions. Whenever a choice exists between making something explicit and leaving it implicit, prefer the explicit form. Type inference is acceptable only where the source makes the inferred type immediately evident; it must not conceal conversions, allocations, ownership transfers, error handling, or control-flow changes.
+A reader should be able to understand the behaviour of a piece of code without consulting external documentation or inferring hidden state. Whenever a choice exists between making something explicit and leaving it implicit, the explicit choice should be preferred.
 
 In practice, this principle manifests in several ways. Public APIs should annotate the types of their parameters and their return values, so that a caller can understand the interface without reading the implementation. Struct fields should annotate their types, so that the layout of the struct is clear from its definition. Module-level variables should annotate their types, so that the reader does not have to trace the flow of assignments to determine what type the variable has. When a type is obvious from the initializer and the variable is a local binding, the `Auto` inference mechanism may be used, because the reader can see the type by looking at the initializer on the same line; but even here, explicit annotation is never wrong and is sometimes preferable for the sake of uniformity.
 
@@ -39,31 +39,6 @@ When in doubt, prefer the simpler construct. If a language feature can express a
 All identifiers, comments, and documentation in Paxsy code must be written in English. This rule ensures that code can be read and maintained by programmers around the world, and it is consistent with the convention established by the standard library and the language specification.
 
 The rule applies to variable names, function names, type names, module names, and any other identifier that the programmer chooses. It also applies to comments and documentation, including documentation comments and inline comments. The rule does not apply to string literals that are part of the program's data, which may contain text in any language that the program supports.
-
-## Programmer Control and Visible Behaviour
-
-Paxsy code should make important decisions visible at the point where they
-matter. In particular:
-
-- Do not rely on implicit narrowing, hidden allocation, implicit ownership
-  transfer, automatic cleanup, or silent error suppression.
-- Use explicit casts when changing numeric or pointer types.
-- Use `try` or `catch` for error-bearing calls; do not discard an error
-  without an explicit decision.
-- Keep resource acquisition and release visible. Use `defer` when it is the
-  chosen cleanup mechanism, and place it next to acquisition.
-- Prefer explicit type annotations at public interfaces and wherever
-  inference would make storage, ABI, or conversion behaviour unclear.
-- Use `=>` only for a body containing one statement. Use braces when a body
-  contains multiple statements.
-- Use `is` for type tests and `==` for value equality; do not conflate them.
-- Use `_` only when an argument is intentionally ignored.
-- Keep `pre` and `post` expressions free of runtime dependencies. Values
-  marked with `?` are not permitted in contracts.
-
-A language feature that performs unavoidable runtime work must document the
-work, its cost, failure modes, ownership effects, and target dependencies.
-The existence of a convenience API is not permission to hide its behaviour.
 
 ## File Organisation
 

@@ -6,6 +6,9 @@ const {csrfSync}=require('csrf-sync');
 const {csrfSynchronisedProtection:csrf}=csrfSync({getTokenFromRequest:r=>r.headers['x-csrf-token']});
 const {rateLimit}=require('express-rate-limit');
 const sections=require('../../docs.json').docs.filter(d=>d.search).map(d=>d.file).flatMap(file=>fs.readFileSync(path.resolve(__dirname,'../../downloads',file),'utf8').split(/\n(?=##+ )/).map(text=>({file,text})));
+// Smart search costs money: 10 AI-assisted searches per hour for a visitor, 60 for a signed-in member. Plain search is not limited by this.
+const spent=new Map();
+const aiBudget=req=>{const id=req.isAuthenticated?.()?'u'+req.user.id:'i'+req.ip,cap=id[0]==='u'?60:10,now=Date.now(),e=spent.get(id);if(!e||now-e.at>36e5){spent.set(id,{at:now,n:1});if(spent.size>5000)for(const [k,v] of spent)if(now-v.at>36e5)spent.delete(k);return true;}return ++e.n<=cap;};
 module.exports=app=>{
   const limit=max=>rateLimit({windowMs:15*60*1000,limit:max});
   const ask=require('./ai');
@@ -18,7 +21,7 @@ module.exports=app=>{
     reason?res.status(422).json({error:`Not published: ${reason}.`}):next();
   });
   app.post('/api/search',limit(30),csrf,async(req,res)=>{
-    const query=clean(req.body.query,300),key=process.env.ANTHROPIC_API_KEY;
+    const query=clean(req.body.query,300),key=process.env.ANTHROPIC_API_KEY&&aiBudget(req)?process.env.ANTHROPIC_API_KEY:'';
     let terms=query;
     if(key){try{
       const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:AbortSignal.timeout(15000),headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:process.env.AI_MODEL||'claude-sonnet-5-5',max_tokens:2000,system:'Turn a search query about the Paxsy programming language into up to 12 English keywords and Paxsy terms. Reply with the keywords only.',messages:[{role:'user',content:query}]})});

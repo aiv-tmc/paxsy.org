@@ -3,10 +3,11 @@
   let csrf;
   try {
     const d = await (await fetch('/api/session')).json();
-    if (!d.user) { location.href = '/account/'; return; }
+    if (!d.user) { location.replace('/account/?next=/community/new'); return; }
     if (d.user.restricted) { status.textContent = `Your account is ${d.user.restrictionReason}, so posting is disabled.`; form.querySelector('button').disabled = true; }
     csrf = d.csrfToken;
   } catch { status.textContent = 'Start the site through its server to post.'; return; }
+  form.hidden = false;
   const editor = PaxsyEditor.create({ csrf, onSubmit: () => form.requestSubmit() });
   document.getElementById('editor').append(editor.el);
   form.addEventListener('submit', async e => {

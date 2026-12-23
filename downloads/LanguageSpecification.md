@@ -1,8 +1,8 @@
 # Paxsy Language Specification
 
-This is the authoritative language specification for Paxsy. It defines the language contract: syntax, types, declarations, control flow, functions, memory, compile-time facilities, modules, concurrency, and assembly. A feature described here is part of the language contract; implementation support must be verified against the compiler and its conformance tests.
+This is the authoritative language specification for Paxsy 1.0.0, maintained with the Paxsy 1.0.3 compiler release. It defines the language contract: syntax, types, declarations, control flow, functions, memory, compile-time facilities, modules, concurrency, and assembly.
 
-This document defines the language itself. The companion documents cover the standard library, toolchain operation, and source conventions; they do not override the language contract.
+The specification is intentionally a single document. The companion documents in this directory cover the standard library, using the Paxsy toolchain, and code style; they do not split or replace the language contract.
 
 ## Contents
 
@@ -19,13 +19,13 @@ This document defines the language itself. The companion documents cover the sta
 
 Paxsy is a statically-typed, compiled systems programming language designed for software that must be fast, predictable, and safe without relying on a garbage collector. It targets native machine code and gives the programmer direct control over memory layout, allocation, and CPU behaviour while providing modern facilities for error handling, compile-time evaluation, and concurrency. Paxsy is intended for operating system kernels, device drivers, embedded firmware, real-time controllers, game engines, network servers, and any domain where the cost of every allocation and every branch must be understood.
 
-The design of Paxsy is governed by programmer control. The language must not silently make semantic decisions on the programmer's behalf, hide work behind syntax, or force programmers to learn a growing collection of implicit conventions. Operations that affect values, memory, control flow, errors, resources, or execution should be visible in source code and defined precisely. The compiler may reject a program when its meaning is ambiguous or cannot be proven; it must not silently guess what the programmer intended.\n\nPaxsy also prioritises performance and predictability: it compiles to native code, has no tracing garbage collector or mandatory interpreter, and aims to make runtime behaviour traceable to explicit source operations and inputs. Memory management is explicit and does not rely on a garbage collector. Compile-time facilities are separate from runtime execution and must not introduce hidden runtime work. Concurrency facilities must have documented scheduling and synchronisation semantics rather than relying on an invisible background policy.
+The design of Paxsy rests on five principles. The first is performance: the language compiles to native code with no hidden runtime, no tracing collector, and no interpreter. The second is determinism: the same source compiled with the same options produces the same machine code and the same memory layout, and the runtime behaviour of a program is determined entirely by its source and its inputs, never by a background scheduler or a moving collector. The third is memory safety without a garbage collector: Paxsy prevents use-after-free, double-free, and zero-pointer dereference through explicit ownership conventions, zero-pointer checks, and a type system that distinguishes values from errors. The fourth is first-class concurrency: the language provides lightweight processes scheduled cooperatively over a pool of native threads, together with typed channels for message passing, so that concurrent programs can be written without locks in the common case. The fifth is first-class compile-time evaluation: computations, types, and constants can be evaluated before the program runs, so that array sizes, lookup tables, and configuration values are computed once at compile time rather than every time the program starts.
 
 This document is for programmers who want to learn Paxsy or use it to build software. It introduces the language from first principles, then defines the syntax, semantics, memory model, and edge cases that affect everyday program behaviour. No prior knowledge of Paxsy is assumed.
 
 The document is organised so that concepts are introduced in dependency order. A construct is fully described before it appears in any example. Headings are descriptive, not numbered, so that the reader can navigate by topic. All prose, all code, and all comments in code are written in English.
 
-This document is the authoritative description of the Paxsy language. `StandardLibraryReference.md` describes the standard library APIs. `ToolchainUserManual.md` describes the compiler, build system, package manager, project configuration, and debugging workflow. `CodeStyleGuide.md` defines source conventions. Where those documents touch syntax or semantics, this specification takes precedence.
+This document is the authoritative description of the Paxsy language. Three companion documents cover the surrounding ecosystem. `StandardLibraryReference.md` is the standard library reference. [Toolchain User Manual](ToolchainUserManual.md) describes the compiler, build system, package manager, project configuration, and debugging workflow. `CodeStyleGuide.md` defines the conventions used by the standard library and user projects. Where any of those documents touches on a question of syntax or semantics, it defers to this document.
 
 ## Program Structure
 
@@ -82,47 +82,17 @@ The built-in types of Paxsy are listed in the following table. Each row gives th
 | `UInt256` | Unsigned 256-bit integer | 32 | 0 to 2²⁵⁶−1 |
 | `Real32` | Single-precision floating point | 4 | ±1.18 × 10⁻³⁸ to ±3.40 × 10³⁸ |
 | `Real64` | Double-precision floating point | 8 | ±2.23 × 10⁻³⁰⁸ to ±1.80 × 10³⁰⁸ |
-| `Char8` | UTF-8 code unit | 1 | 0 to 255 |
-| `Char16` | UTF-16 code unit | 2 | 0 to 65,535 |
-| `Char32` | UTF-32 code unit storage | 4 | 0 to 0xFFFFFFFF (Unicode scalar values are restricted to 0..0x10FFFF) |
+| `UTF8` | UTF-8 code unit | 1 | 0 to 255 |
+| `UTF16` | UTF-16 code unit | 2 | 0 to 65,535 |
+| `UTF32` | UTF-32 code unit storage | 4 | 0 to 0xFFFFFFFF (Unicode scalar values are restricted to 0..0x10FFFF) |
+| `Char8` | Alias for `UTF8` | 1 | 0 to 255 |
+| `Char16` | Alias for `UTF16` | 2 | 0 to 65,535 |
+| `Char32` | Alias for `UTF32` | 4 | 0 to 0xFFFFFFFF |
 | `Bool` | Boolean value | 1 | `true` or `false` |
 | `Void` | Absence of value | 0 | — |
 | `Auto` | Inferred static type | varies | — |
 
 The `Void` type represents the absence of a value. A function that returns `Void` produces no value for its caller. `Void` is an ordinary zero-sized type. There is no exception mechanism in Paxsy; errors are values, not exceptions. The `Auto` type is a placeholder that the compiler replaces with a concrete type according to rules described later in this section.
-
-### The `?` contract-uncertainty marker
-
-The `?` suffix marks a value whose concrete runtime value is not guaranteed to
-be statically known. It is not an optional/nullable type, does not mean
-uninitialised storage, and does not add a runtime presence check. It does not
-change the underlying storage representation or provide a second value state.
-
-The marker exists specifically to protect compile-time mathematical contracts.
-A value marked with `?` may be used in ordinary program code according to its
-underlying type, but it may not be referenced by a function's `pre` or `post`
-contract. If a contract expression directly or indirectly depends on a
-`?`-marked value, the compiler must reject the contract.
-
-```paxsy
-let input: Char? = try std::inout::readln(Char);
-
-func process(value: Char?): Void
-    pre typeof(value) is Char
-=> pass; // Invalid: `value` is marked with `?` and cannot occur in `pre`.
-```
-
-The `?` marker is therefore a compile-time contract restriction, not a
-runtime option type. It does not mean that a value is safe to read before
-initialisation. The ordinary definite-initialisation rules still apply:
-reading an uninitialised variable is an error regardless of `?`.
-
-The compiler must preserve this marker through aliases and expressions so
-that a contract cannot evade the restriction by copying or indirectly
-referencing an uncertain value. The exact propagation rules are part of the
-type-checking semantics; the restriction is not limited to the spelling of a
-single variable name.
-
 
 Numeric literals may be written in several bases. A decimal literal is a sequence of decimal digits, optionally containing underscores as visual separators. A binary literal begins with `0b` and contains only the digits `0` and `1`. An octal literal begins with `0o` and contains the digits `0` through `7`. A hexadecimal literal begins with `0x` and contains the digits `0` through `9` and the uppercase letters `A` through `F`. Underscores may be inserted between digits in any base and are ignored by the compiler. The following assignments illustrate the syntax:
 
@@ -150,7 +120,7 @@ let wide = 1e40f;         // Real64, because 1e40 does not fit in Real32
 
 The inference of integer literals is platform-independent. The value `5` becomes `Int8` on every platform, regardless of the width of the CPU registers or the operating system. This rule ensures that programs behave identically wherever they are compiled.
 
-Paxsy provides four **type families**: `Int`, `UInt`, `Real`, and `Char`. A type family is not a single concrete type but a set of related types from which the compiler selects one according to the value assigned to the variable. The selection is made at the first assignment, and once made it is permanent: the variable's concrete type never changes. The `Int` family selects the smallest signed integer type that can hold the assigned value. The `UInt` family selects the smallest unsigned integer type that can hold the assigned value. The `Real` family selects `Real64` by default, or `Real32` if the value is suffixed with `f` and fits in `Real32`. The `Char` family selects `Char8` on every platform and represents one UTF-8 code unit. A Unicode scalar value that encodes to multiple UTF-8 bytes is represented by a `Char32` value or by its UTF-8 byte sequence; a single `Char` always occupies exactly one byte. The following declarations demonstrate the families:
+Paxsy provides four **type families**: `Int`, `UInt`, `Real`, and `Char`. A type family is not a single concrete type but a set of related types from which the compiler selects one according to the value assigned to the variable. The selection is made at the first assignment, and once made it is permanent: the variable's concrete type never changes. The `Int` family selects the smallest signed integer type that can hold the assigned value. The `UInt` family selects the smallest unsigned integer type that can hold the assigned value. The `Real` family selects `Real64` by default, or `Real32` if the value is suffixed with `f` and fits in `Real32`. The `Char` family selects `UTF8` on every platform and represents one UTF-8 code unit. A Unicode scalar value that encodes to multiple UTF-8 bytes is represented by a `UTF32` value or by its UTF-8 byte sequence; a single `Char` always occupies exactly one byte. The following declarations demonstrate the families:
 
 ```
 let a: Int = 5;            // Int8
@@ -159,9 +129,9 @@ let c: Int = 100000;       // Int32
 let d: UInt = 255;         // UInt8
 let e: Real = 3.14159;     // Real64
 let f: Real = 3.14159f;    // Real32
-let g: Char = 'A';         // Char8
-let h: Char32 = 'é' as Char32;  // one Unicode scalar value
-let i: Char32 = '𐍈' as Char32;  // one Unicode scalar value
+let g: Char = 'A';         // UTF8
+let h: UTF32 = 'é' as UTF32;     // one Unicode scalar value
+let i: UTF32 = '𐍈' as UTF32;    // one Unicode scalar value
 let first_byte: Char = 'A';     // one UTF-8 code unit
 ```
 
@@ -208,7 +178,7 @@ let b: Char[4] = "Tom";    // {'T', 'o', 'm', 0}
 let c: Char[3] = "Tom";    // compile-time error: no room for the null terminator
 ```
 
-The `Char` type is a family, and its concrete type is selected according to the same rule as the other families: a variable declared `Char` becomes `Char8`, on every platform, and the selection is permanent for the variable. A character value may be converted to another encoding with the `as` operator: `'e' as Char16` re-encodes the code point into the target form. When the target is narrower than the code point and the value is known at compile time, the compiler reports an error; at runtime the code point is truncated to the target width, consistently with the wrapping rule for integer arithmetic. The fixed default keeps programs that use `Char` for text deterministic across platforms, while `as` gives the programmer explicit control wherever another encoding is required.
+The `Char` type is a family, and its concrete type is selected according to the same rule as the other families: a variable declared `Char` becomes `UTF8`, on every platform, and the selection is permanent for the variable. A character value may be converted to another encoding with the `as` operator: `'e' as UTF16` re-encodes the code point into the target form. When the target is narrower than the code point and the value is known at compile time, the compiler reports an error; at runtime the code point is truncated to the target width, consistently with the wrapping rule for integer arithmetic. The fixed default keeps programs that use `Char` for text deterministic across platforms, while `as` gives the programmer explicit control wherever another encoding is required.
 
 ## Variables and Declarations
 
@@ -319,40 +289,6 @@ let g = a[idx];      // new array {a[4], a[0], a[2]}
 ```
 
 Indexing with an enumeration is free; the gather is the only form of indexing that allocates.
-
-### Array slices and open-ended ranges
-
-Array indexing selects one element. A range inside array brackets selects a
-slice. Slice ranges use inclusive endpoints: both the start index and an explicit
-end index are included. Either endpoint may be omitted:
-
-```paxsy
-let array: Int[5] = {1, 2, 3, 4, 5};
-
-array[..];   // {1, 2, 3, 4, 5}
-array[0..];  // {1, 2, 3, 4, 5}
-array[3..];  // {4, 5}
-array[..3];  // {1, 2, 3, 4}
-```
-
-For a slice, an omitted start defaults to zero and an omitted end defaults
-to the final valid array index. `array[..]` therefore selects the complete
-array. An explicit end is inclusive, so `array[..3]` contains indices 0, 1,
-2, and 3. A start equal to the end selects exactly one element. A start
-greater than the end is invalid. The special case `array[length..]` denotes
-an empty slice at the end of the array; other endpoints outside the permitted
-bounds are invalid and must be diagnosed according to the compiler's
-bounds-checking policy.
-
-This open-ended syntax is for slicing arrays. It does not change the grammar
-or endpoint rules of numeric `for` iteration ranges. The compiler must
-distinguish `array[3..]` as a slice from a numeric range expression in a loop.
-
-The slice's ownership and representation must remain explicit: a slice is a
-view into the original array, not an implicit allocation or copy. Its lifetime
-cannot outlive the storage it references. If the language's current slice
-type or backend cannot express this safely, the compiler must reject the
-unsupported form rather than silently allocate or copy.
 
 ### Tuples
 
@@ -588,21 +524,6 @@ The bitwise operators are `~` for bitwise NOT, `&` for bitwise AND, `$` for bitw
 
 The comparison operators are `==` for equality, `!=` for inequality, `<` for less than, `>` for greater than, `<=` for less than or equal to, and `>=` for greater than or equal to. They produce a `Bool` value. The logical operators are `and`, `or`, and `not`; `&&` and `||` are their symbolic aliases. The `and` operator returns `true` if both operands are `true`, the `or` operator returns `true` if at least one operand is `true`, and the `not` operator returns the negation of its operand. Both `and` and `or` short-circuit: the right operand is evaluated only if the left operand does not determine the result.
 
-The `is` operator is distinct from value equality. It is used for type
-identity and type-membership tests involving type information, including the
-result of `typeof`. Its right operand is a type, and the expression produces
-`Bool`:
-
-```paxsy
-let value: Int = 0;
-if typeof(value) is Int => pass;
-```
-
-`is` does not replace `==` and does not compare ordinary values. Use `==` and
-`!=` for value equality and inequality. A type test must be explicit; the
-compiler does not reinterpret an equality expression as a type test.
-
-
 The `as` operator performs a type conversion. It may convert between any two types, and the compiler generates the appropriate instructions. A conversion from a wider integer type to a narrower one truncates the high bits. A conversion from a signed to an unsigned type reinterprets the bits. A conversion from a floating-point type to an integer type truncates the fractional part. A conversion from an integer type to a floating-point type rounds to the nearest representable value. A conversion between a pointer type and an integer type reinterprets the address as an integer. The programmer is responsible for ensuring that the conversion is meaningful; the compiler performs the conversion as requested and does not insert runtime checks. The `as` operator always produces a value of the destination type and never modifies the source operand.
 
 The `&` operator, applied as a prefix to an expression, produces the address of that expression. The operand must be an lvalue: a variable, a field of a struct, an element of an array, or a dereferenced pointer. The result has type `&T`, where `T` is the type of the operand.
@@ -623,7 +544,7 @@ The following table lists the operators in order of decreasing precedence. Opera
 | | `&` | Left to right |
 | | `^` | Left to right |
 | | `$` | Left to right |
-| | `is` `==` `!=` `<` `>` `<=` `>=` | Left to right |
+| | `==` `!=` `<` `>` `<=` `>=` | Left to right |
 | | `and` `&&` | Left to right |
 | | `or` `||` | Left to right |
 | Lowest | `<-` | Right to left |
@@ -639,28 +560,7 @@ The precedence of operators is a matter of convention and convenience. It determ
 
 Paxsy provides several constructs for controlling the order in which statements are executed: the `if`-`else` construct, the compile-time existence checks, the `match` construct, the `while`, `do`-`while`, and `for` loops, the `break` and `continue` statements with optional labels, and the `pass` statement.
 
-Every control-flow construct takes **one statement** as its body. A statement
-is either a block `{ ... }` or any single statement. For a body containing
-exactly one statement, Paxsy also provides the explicit arrow form `=>`.
-The arrow introduces one statement only; it is not an expression-bodied block
-and cannot contain multiple statements. Braces remain the form for a body
-containing more than one statement.
-
-```paxsy
-if a > b => a + b;
-if ready => start();
-if ready {
-    prepare();
-    start();
-}
-```
-
-The arrow form is not an implicit conversion or an inferred branch: it is
-syntax for a single, visibly delimited statement. The semicolon terminating
-that statement remains required.
-
-The ordinary statement-body form remains available, and `else if` chains
-compose naturally:
+Every control-flow construct takes **one statement** as its body. A statement is either a block `{ ... }` or any single statement, so braces are optional for a one-statement body and `else if` chains compose naturally:
 
 ```px
 if x > 3 std::inout::println("big");      // one statement, no braces
@@ -685,7 +585,7 @@ if condition {
 }
 ```
 
-The condition is an expression of type `Bool`. It is not enclosed in parentheses. A branch body may be a brace block, a bare single statement, or a single statement introduced by `=>`. The `else if` form is a shorthand for nesting an `if` inside an `else`; it may be repeated as many times as needed. The `if` construct may also be used as an expression, in which case the value of the construct is the final expression in the branch that was executed. The final expression may be written with or without a semicolon immediately before the branch's closing brace:
+The condition is an expression of type `Bool`. It is not enclosed in parentheses. The body of each branch is enclosed in curly braces, even if it contains only one statement. The `else if` form is a shorthand for nesting an `if` inside an `else`; it may be repeated as many times as needed. The `if` construct may also be used as an expression, in which case the value of the construct is the final expression in the branch that was executed. The final expression may be written with or without a semicolon immediately before the branch's closing brace:
 
 ```
 let max = if a > b { a } else { b };
@@ -945,77 +845,13 @@ func absolute(x: Int32): Int32 {
 
 A `Void` function may return early with the statement `return;`, which accepts no expression. Control reaching the end of a `Void` function's body is equivalent to a `return;` at that point.
 
-A function whose body is a single expression may use the legacy expression shorthand with `=`. The explicit single-statement form uses `=>` and may contain a `return` statement:
+A function whose body is a single expression may be written in the shorthand form, which omits the braces and the `return` keyword and uses an equals sign:
 
 ```
-func square(x: Int32): Int32 => return x * x;
+func square(x: Int32): Int32 = x * x;
 ```
 
-The expression shorthand is equivalent to a function body containing a single `return` statement. The `=>` form is the general single-statement form and does not change the statement's semantics.
-
-A parameter may be intentionally ignored by writing `_` in its position.
-The underscore does not introduce a local name and the function body cannot
-refer to that argument. The parameter still occupies an argument position and
-is type-checked. In the unannotated form, its type is resolved as part of the
-function's call-site specialisation; if the function is not specialised for
-the call's concrete argument type, the compiler must report that it cannot
-resolve the ignored parameter's type. An explicit type may also be written
-when a fixed signature is required:
-
-```paxsy
-func keep_first(value: Int, _): Int => return value;
-func keep_int(value: Int, _: Int): Int => return value;
-```
-
-`_` is a discard marker, not a variable name. It may be used for multiple
-ignored parameter positions. It does not permit a caller to omit the
-corresponding argument.
-
-### Compile-time function contracts: `pre` and `post`
-
-A function may declare a precondition with `pre` and a postcondition with
-`post`. These are compile-time mathematical contracts, not runtime
-assertions. Their design is intentionally small: contract expressions are
-analysed as conditions during MIR processing, using the compiler's
-compile-time reasoning. They do not call a special runtime contract library
-and do not emit runtime checks.
-
-```paxsy
-func div(a: Real32, b: Real32): Real32
-    pre b != 0
-    post div(a, b) * b = a
-=> return a / b;
-```
-
-`pre` states a condition that must be established for the function call.
-`post` states a condition that must be established for the function result.
-The compiler analyses the conditions during compilation, after lowering to
-MIR. A condition that cannot be proven under the supported compile-time
-reasoning rules is not accepted as a proven contract. The compiler must not
-silently assume an unproven condition.
-
-A variable marked with `?` is forbidden in either contract. This includes
-values reached through aliases or expressions that depend on a marked value.
-Such values may still be used in the ordinary function body; the restriction
-applies to contract expressions only.
-
-Contract conditions must be side-effect-free expressions. They cannot perform
-I/O, allocate memory, mutate program state, or call runtime-only functions.
-The compiler must reject an expression whose evaluation would require runtime
-execution. `pre` and `post` are not executed when the program runs.
-
-The compiler's proof model must respect the language's numeric semantics.
-For integer operations, the contract evaluator must account for the defined
-wrapping rules. For floating-point operations, exact mathematical identities
-must not be claimed as proofs unless the MIR reasoning model explicitly
-accounts for IEEE-754 rounding, infinities, NaN, and signed zero. A contract
-that cannot be proven must fail compilation with a diagnostic identifying
-the unsupported or unproven condition.
-
-A precondition is not a runtime input validator. If a program needs to check
-external data, it must do so with ordinary runtime control flow and explicit
-error handling before using that data. Contracts express compile-time
-mathematical obligations only.
+The shorthand form is equivalent to a function body containing a single `return` statement.
 
 A function may be declared before it is defined by writing its signature followed by a semicolon:
 

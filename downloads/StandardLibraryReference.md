@@ -98,90 +98,151 @@ The operating-system modules expose the Linux system interfaces described by the
 
 ## Console Input and Output
 
-The `std::inout` module provides the four basic console operations:
-`print`, `println`, `read`, and `readln`. The output functions accept a
-null-terminated `Char[]` string. The input functions receive a type argument
-so the requested input type is visible at the call site. There are no type-specific public input functions; the requested type is
-provided directly to `read` or `readln`.
+The `std::inout` module provides access to the program's standard input, standard output, and standard error streams. These streams are the program's default channels for text-based interaction with the user and with the surrounding environment. The public API is stable across the supported targets; the implementation maps each operation to the target operating system's standard descriptors.
 
-### `std::inout::print`
+The functions in this module are the standard way to display information to the user and to read information from the user. Each call performs a direct write with a short-write retry loop; programs that emit many small writes should use `std::io::Writer` to batch them.
+
+### Functions
+
+#### `std::inout::print`
 
 Signature: `std::inout::print(message: Char[]) -> Void!`
 
-Writes `message` to standard output without appending a newline. The caller
-retains ownership of the string; the function does not modify it.
+Writes the string `message` to standard output without a trailing newline. The characters of the string are emitted in order until the null terminator is reached. The function returns a `Void` value on success and an error on failure.
 
-### `std::inout::println`
+Parameters: `message` is the string to write. It must be a null-terminated `Char[]`.
 
-Signature: `std::inout::println(message: Char[]) -> Void!`
+Returns: a `Void` value on success.
 
-Writes `message` to standard output and appends one newline character. The
-caller retains ownership of the string; the function does not modify it.
+Errors: `std::inout::ERR_WRITE` is returned if the underlying write operation fails, which can happen if the output stream is closed or if an I/O error occurs.
 
-### `std::inout::read`
+Example: the following function writes a greeting to standard output:
 
-Signature: `std::inout::read(Type) -> Type!`
-
-Reads the next input value from standard input and parses it as the explicitly
-supplied type. `Type` is a compile-time type argument, not a runtime value.
-The operation reads one token, ending at the next input delimiter. The
-supported types and their lexical forms are those defined by the relevant
-Paxsy scalar type. Invalid input, overflow, and premature end-of-input are
-reported as errors; the function does not silently truncate or guess a type.
-
-Example:
-
-```paxsy
-let count: Int32 = try std::inout::read(Int32);
-let enabled: Bool = try std::inout::read(Bool);
-let symbol: Char = try std::inout::read(Char);
 ```
-
-### `std::inout::readln`
-
-Signature: `std::inout::readln(Type) -> Type!`
-
-Reads the remainder of the current input line and parses it as the explicitly
-supplied type. Unlike `read`, it treats the line as one input unit rather than
-stopping at the first token delimiter. The newline terminator is consumed but
-is not part of the parsed value.
-
-Example:
-
-```paxsy
-let value: Int32 = try std::inout::readln(Int32);
-let character: Char = try std::inout::readln(Char);
-```
-
-For `Char`, the input must represent exactly one `Char` code unit after the
-operation's documented whitespace handling; it is not an instruction to
-silently take the first character of a longer string. The precise encoding
-and whitespace rules must be consistent across supported targets.
-
-### Error and ownership rules
-
-All four operations return `Void!` or `Type!` as shown. I/O failures are
-reported through the existing Paxsy error-value mechanism and propagated with
-`try` or handled with `catch`. A typed read reports invalid syntax and
-out-of-range values as errors; it never substitutes a default value.
-
-The typed input functions return scalar values by value. They do not return
-an allocated line buffer to the caller. `print` and `println` borrow their
-input strings for the duration of the call and never take ownership.
-
-Example:
-
-```paxsy
-func ask_for_count(): Int32! {
-    try std::inout::print("Count: ");
-    let count: Int32 = try std::inout::readln(Int32);
-    return count;
+func greet(name: Char[]): Void! {
+    try std::inout::print("Hello, ");
+    try std::inout::print(name);
+    try std::inout::print("!");
 }
 ```
 
-The standard library must expose only these four public function names in
-`std::inout`: `print`, `println`, `read`, and `readln`. Internal parsing
-helpers may exist, but they are not part of the public `std::inout` API.
+Ownership: the caller retains ownership of the string `message`. The function does not modify it.
+
+#### `std::inout::println`
+
+Signature: `std::inout::println(message: Char[]) -> Void!`
+
+Writes the string `message` to standard output followed by a single newline character. The behaviour is otherwise identical to `std::inout::print`.
+
+Parameters: `message` is the string to write.
+
+Returns: a `Void` value on success.
+
+Errors: `std::inout::ERR_WRITE` is returned if the write operation fails.
+
+Example: the following function prints a formatted message:
+
+```
+func report(count: Int32): Void! {
+    try std::inout::println("Found {count} items.");
+}
+```
+
+#### `std::inout::println_real`
+
+Signature: `std::inout::println_real(value: Real64) -> Void!`
+
+Prints a real number in fixed notation with six fractional digits and a trailing newline. This is the numeric output counterpart to `read_real`; use it for calculator results rather than interpolating a raw `Real64` into a string. The current formatter accepts finite values whose integral magnitude fits in the signed 64-bit range.
+
+Parameters: `value` is the real number to print.
+
+Errors: code `34` indicates a non-finite or out-of-range value; `ERR_WRITE` is propagated if stdout fails.
+
+#### `std::inout::readln`
+
+Signature: `std::inout::readln() -> Char[]!`
+
+Reads a line from standard input and returns it as a null-terminated `Char[]`. The returned string does not include the newline character that terminated the line. A line read consumes no bytes from the following line, so consecutive calls preserve input order. If the end of the input is reached before any characters are read, an error is returned.
+
+Parameters: none.
+
+Returns: a newly allocated `Char[]` containing the line that was read. The caller owns the returned string and is responsible for releasing it.
+
+Errors: `std::inout::ERR_EOF` is returned if the end of the input is reached before any characters are read. `std::inout::ERR_READ` is returned if the underlying read operation fails.
+
+Example: the following function reads a name from the user and greets the user:
+
+```
+func interactive_greeting(): Void! {
+    try std::inout::print("Enter your name: ");
+    let name = try std::inout::readln();
+    defer free name;
+    try std::inout::println("Hello, {name}!");
+}
+```
+
+Ownership: the caller owns the returned string and must release it with `free` when it is no longer needed.
+
+#### `std::inout::read_int`
+
+Signature: `std::inout::read_int() -> Int64!`
+
+Reads one input line and parses a signed 64-bit decimal integer. An optional leading `+` or `-` is accepted; surrounding spaces and tabs are ignored. Invalid trailing characters and values outside the `Int64` range are reported as errors. The temporary line buffer is released by the function on both success and failure.
+
+Parameters: none.
+
+Returns: the parsed `Int64` value.
+
+Errors: code `22` indicates an invalid integer; code `34` indicates overflow or underflow. `ERR_EOF` and `ERR_READ` are propagated from `readln`.
+
+#### `std::inout::read_uint`
+
+Signature: `std::inout::read_uint() -> UInt64!`
+
+Reads one input line and parses an unsigned 64-bit decimal integer. An optional leading `+` is accepted; surrounding spaces and tabs are ignored. Negative values, invalid trailing characters, and values outside the `UInt64` range are reported as errors. The temporary line buffer is released by the function on both success and failure.
+
+Parameters: none.
+
+Returns: the parsed `UInt64` value.
+
+Errors: code `22` indicates an invalid integer; code `34` indicates overflow. `ERR_EOF` and `ERR_READ` are propagated from `readln`.
+
+#### `std::inout::read_real`
+
+Signature: `std::inout::read_real() -> Real64!`
+
+Reads one input line and parses a decimal real number. The parser accepts an optional sign, a fractional part, and an optional `e`/`E` exponent. Surrounding spaces and tabs are ignored; trailing non-whitespace characters are rejected. The temporary line buffer is released by the function on both success and failure.
+
+Parameters: none.
+
+Returns: the parsed `Real64` value.
+
+Errors: code `22` indicates invalid syntax; code `34` indicates an out-of-range value. `ERR_EOF` and `ERR_READ` are propagated from `readln`.
+
+#### `std::inout::read`
+
+Signature: `std::inout::read() -> Char[]!`
+
+Reads all available input from standard input until the end of the stream and returns it as a null-terminated `Char[]`. This function is useful for reading piped input or for reading a file that has been redirected to standard input.
+
+Parameters: none.
+
+Returns: a newly allocated `Char[]` containing all available input.
+
+Errors: `std::inout::ERR_READ` is returned if the underlying read operation fails.
+
+Example: the following function reads all input and prints its length:
+
+```
+func count_input(): Void! {
+    let data = try std::inout::read();
+    defer free data;
+    let n = std::string::len(data);
+    try std::inout::println("Read {n} characters.");
+}
+```
+
+Ownership: the caller owns the returned string and must release it with `free` when it is no longer needed.
 
 ## String Manipulation
 

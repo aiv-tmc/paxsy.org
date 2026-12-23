@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { marked } = require('marked');
 const { db } = require('./db');
+const { getUser } = require('./users');
 
 const ROOT = path.resolve(__dirname, '../..');
 const BASE = (process.env.APP_BASE_URL || 'https://paxsy.org').replace(/\/$/, '');
@@ -12,7 +13,8 @@ const SLUGS = Object.fromEntries(Object.entries(DOCS).map(([slug, d]) => [d.file
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fill = (tpl, vars) => tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
 const ld = obj => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
-const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+const files = new Map();   // page templates never change while the server runs
+const read = (...p) => { const k = p.join('/'); if (!files.has(k)) files.set(k, fs.readFileSync(path.join(ROOT, ...p), 'utf8')); return files.get(k); };
 const plain = html => html.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 
 function markdown(src) {
@@ -77,8 +79,15 @@ module.exports = app => {
   app.get('/view.html', (req, res) => res.redirect(301, SLUGS[req.query.f] ? `/docs/${SLUGS[req.query.f]}` : '/#docs'));
   app.get('/community/post.html', (req, res) => res.redirect(301, req.query.id ? `/community/post/${encodeURIComponent(req.query.id)}` : '/community/'));
 
-  app.get('/community/new', (req, res) => res.sendFile(path.join(ROOT, 'community', 'new.html')));
-  app.get('/community/moderation', (req, res) => res.sendFile(path.join(ROOT, 'community', 'moderation.html')));
+  // These pages are never shown to a visitor who is not signed in (nor, for moderation, to a non-moderator).
+  const gate = (file, moderators) => (req, res) => {
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    if (!req.isAuthenticated?.()) return res.redirect(`/account/?next=${encodeURIComponent(req.path)}`);
+    if (moderators && !['moderator', 'admin'].includes(getUser(req.user.id)?.role)) return res.status(404).type('text').send('Not found');
+    res.sendFile(path.join(ROOT, 'community', file));
+  };
+  app.get('/community/new', gate('new.html', false));
+  app.get('/community/moderation', gate('moderation.html', true));
   app.get('/community/post/:id', (req, res) => { const r = postPage(req.params.id); res.status(r.status).type('html').send(r.html); });
   app.get('/docs/:slug', (req, res) => {
     const html = docPage(req.params.slug);

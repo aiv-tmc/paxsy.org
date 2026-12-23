@@ -11,20 +11,21 @@
     "node": ">=22"
   },
   "dependencies": {
-    "dotenv": "^16.4.7",
     "better-sqlite3": "^13.2.0",
+    "compression": "^1.8.0",
     "csrf-sync": "^4.2.1",
+    "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "express-session": "^1.18.1",
     "helmet": "^8.0.0",
+    "marked": "12.0.2",
     "passport": "^0.7.0",
     "passport-apple": "^2.0.2",
     "passport-github2": "^0.1.12",
-    "passport-google-oauth20": "^2.0.0",
     "passport-gitlab2": "^5.0.0",
+    "passport-google-oauth20": "^2.0.0",
     "passport-linkedin-oauth2": "^2.0.0",
-    "passport-microsoft": "^1.0.0",
-    "marked": "12.0.2"
+    "passport-microsoft": "^1.0.0"
   }
 }

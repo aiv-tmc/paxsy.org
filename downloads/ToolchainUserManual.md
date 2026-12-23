@@ -167,7 +167,7 @@ The table name is a descriptive dependency key; module identity still comes from
 
 The project root is the directory containing the project TOML file. The configuration filename is conventionally `<project>.toml`, where `<project>` matches `[project].name`.
 
-Numeric iteration ranges retain their documented loop semantics and are distinct from array slices. Array slicing supports open endpoints inside indexing brackets: `array[..]`, `array[0..]`, `array[3..]`, and `array[..3]`. Slice endpoints are inclusive; an omitted start means zero and an omitted end means the final valid array index. See the Language Specification for the full slicing rules.
+Numeric iteration ranges require both endpoints and use inclusive bounds: `for 0..10 |i| { ... }`. With `step`, only values reached by the arithmetic progression are emitted; an upper bound skipped by the step is not inserted. Range modifiers such as `..<`, `..=`, `>..`, and `>..<` are rejected. Open-ended ranges such as `..10` and `3..` are rejected.
 The native backend represents `Real32` memory cells as IEEE-754 binary32 in structures, arrays, and addressed memory, converting to its binary64 register representation for arithmetic. Stores and explicit conversions preserve the binary32 rounding point. `Real` and `Real64` remain binary64.
 
 `routine { ... }` and statement-form `async { ... }` lower to the same HIR scheduling operation; they are not two distinct execution primitives in the single-threaded lowering path.
