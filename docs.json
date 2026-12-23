@@ -1,0 +1,55 @@
+{
+  "_comment": "The single list of documents. slug = address /docs/<slug>; file = name inside downloads/; home = block on the home page; search = used by community search; skills = copied into the SKILLS.zip archives. After editing run: node tools/release.mjs",
+  "docs": [
+    {
+      "slug": "language-specification",
+      "file": "LanguageSpecification.md",
+      "title": "Language Specification",
+      "short": "Specification",
+      "kind": "Markdown",
+      "home": true,
+      "search": true,
+      "skills": true
+    },
+    {
+      "slug": "standard-library",
+      "file": "StandardLibraryReference.md",
+      "title": "Standard Library Reference",
+      "short": "Standard library",
+      "kind": "Markdown",
+      "home": true,
+      "search": true,
+      "skills": true
+    },
+    {
+      "slug": "toolchain-manual",
+      "file": "ToolchainUserManual.md",
+      "title": "Toolchain User Manual",
+      "short": "Toolchain manual",
+      "kind": "Markdown",
+      "home": true,
+      "search": true,
+      "skills": true
+    },
+    {
+      "slug": "code-style",
+      "file": "CodeStyleGuide.md",
+      "title": "Code Style Guide",
+      "short": "Code style",
+      "kind": "Markdown",
+      "home": true,
+      "search": false,
+      "skills": true
+    },
+    {
+      "slug": "license",
+      "file": "LICENSE",
+      "title": "License",
+      "short": "License",
+      "kind": "Text",
+      "home": false,
+      "search": false,
+      "skills": false
+    }
+  ]
+}

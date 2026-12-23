@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /account/
+Disallow: /community/new
+Disallow: /community/moderation
+Disallow: /api/
+Disallow: /auth/
+
+Sitemap: https://paxsy.org/sitemap.xml
