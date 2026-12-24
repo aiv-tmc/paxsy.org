@@ -1382,3 +1382,13 @@ h1.post-title { font-size:clamp(24px,4vw,32px); }
 .lift { grid-template-columns:1fr !important; justify-items:stretch; } .lift-arrow { grid-auto-flow:column; justify-content:center; gap:10px; } .lift-arrow::after { content:"↓" !important; font-size:24px; }
 .lift pre code { white-space:pre; } .lift pre { overflow-x:auto; }
 .prose table.wrap td:first-child, .prose table.wrap th:first-child { white-space:normal; width:50%; }
+
+/* v15: recovery, marketing layout */
+.recovery .lead { margin:0 0 20px; max-width:none; font-size:clamp(20px,2.6vw,28px); line-height:1.35; font-weight:500; }
+.recovery .prose { max-width:none; } .recovery .prose pre { max-width:520px; }
+.recovery .lift { max-width:none; margin:32px 0; }
+.perks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:32px; margin:40px 0 8px; }
+.perks div { padding-top:16px; border-top:1px solid var(--line-dark); }
+.perks strong { display:block; margin-bottom:6px; font-size:17px; font-weight:600; } .perks span { color:var(--muted); line-height:1.5; }
+@media (min-width:701px) { .recovery .lift { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) !important; } .recovery .lift-arrow { grid-auto-flow:row; } .recovery .lift-arrow::after { content:"→" !important; } }
+@media (max-width:700px) { .perks { grid-template-columns:1fr; gap:20px; } }
