@@ -34,4 +34,13 @@ const fresh = { maxAge: '1h', dotfiles: 'deny', index: ['index.html'] };
 app.use('/assets/vendor', express.static(path.join(ROOT, 'assets', 'vendor'), { maxAge: '30d', immutable: true, dotfiles: 'deny' })); for (const dir of ['account', 'assets', 'community']) app.use(`/${dir}`, express.static(path.join(ROOT, dir), fresh)); app.use('/releases', express.static(path.join(ROOT, 'releases'))); app.use('/uploads', express.static(require('./src/db').uploadDir, { index: false, dotfiles: 'deny', maxAge: '30d', immutable: true, setHeaders: res => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Security-Policy', 'default-src none'); } })); app.use('/downloads', express.static(path.join(ROOT, 'downloads'), { setHeaders: res => res.attachment() })); for (const file of ['index.html','global.css','global.js','robots.txt','install.sh','version.json']) app.get(file === 'index.html' ? ['/', '/index.html'] : `/${file}`, (req,res) => res.sendFile(path.join(ROOT,file), {maxAge:file.endsWith('.html')||file==='version.json'?0:'1h'}));
 app.get('/healthz',(req,res)=>res.json({ok:true}));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:production?'The server could not complete this request.':'Server error: '+err.message});});
+<<<<<<< HEAD
 (async()=>{await ready;if(process.env.BOOTSTRAP_ADMIN_USER_ID){await db.prepare("UPDATE users SET role='admin' WHERE id=?").run(process.env.BOOTSTRAP_ADMIN_USER_ID).catch(e=>console.error('Bootstrap admin failed:',e));}const server=app.listen(PORT,()=>console.log(`Paxsy website listening on ${BASE_URL} (OAuth providers: ${auth.enabledProviders.join(', ')||'none configured'})`));process.on('unhandledRejection',err=>console.error('Unhandled rejection:',err));for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>server.close(()=>{db.close().catch(()=>{}).finally(()=>process.exit(0));}));})().catch(err=>{console.error('Failed to start:',err);process.exit(1);});
+=======
+if(process.env.BOOTSTRAP_ADMIN_USER_ID){db.prepare("UPDATE users SET role='admin' WHERE id=?").run(process.env.BOOTSTRAP_ADMIN_USER_ID);}
+
+const server = app.listen(PORT, () => console.log(`Paxsy website build ${require('../package.json').version} listening on ${BASE_URL} (OAuth providers: ${auth.enabledProviders.join(', ')||'none configured'})`));
+// Keep serving after a stray rejected promise, and close the database cleanly when the host stops the app.
+process.on('unhandledRejection', err => console.error('Unhandled rejection:', err));
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close(() => { try { db.close(); } catch {} process.exit(0); }));
+>>>>>>> 748a8dc (v16)
