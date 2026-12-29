@@ -5,3 +5,7 @@ node_modules/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+/runtime/paxsy
+/runtime/*.so
+/runtime/*.dylib
+/runtime/*.dll

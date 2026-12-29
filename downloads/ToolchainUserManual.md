@@ -8,6 +8,42 @@ This manual describes the behaviour of the toolchain as shipped. `paxsy test` co
 
 The compiler's normal native code-generation target is x86-64. It emits Linux ELF executables and can emit Windows PE32+ images. Other output modes include relocatable objects, static archives, LLVM-like textual output, MLIR, and CUDA source. The availability of an output mode does not imply that every backend has identical language-feature coverage.
 
+## 1.1 Compiler release numbering
+
+Paxsy compiler releases use the format `YY.WW.B`:
+
+- `YY` is the last two digits of the ISO week-numbering year.
+- `WW` is the ISO-8601 week number, from `01` to `52` or `53`.
+- `B` is the sequential build number within that week, starting at `1`.
+
+For example, `paxsy 26.12.8` identifies the eighth build published in ISO
+week 12 of ISO year 2026. The build counter resets to `1` when a new ISO week
+begins. The ISO week-numbering year is used rather than the calendar year so
+that the final days of December and the first days of January receive an
+unambiguous week identity. The local Makefile build uses the machine's local
+calendar and stores its counter in `.paxsy-build-counter`; `make clean` does
+not reset it. The tracked `VERSION` file seeds the first local build from a
+source archive; after that, the ignored local counter takes precedence.
+Release automation can pin a reproducible identifier by setting
+`PAXSY_BUILD_ID`, for example `PAXSY_BUILD_ID=26.12.8 make`. A pinned build ID
+is validated and does not advance the local counter.
+
+This is the compiler's release identifier. It is separate from the
+`[project].version` field in a project's TOML file, which remains application
+or package metadata and is not automatically rewritten to match the compiler
+version.
+
+### 1.2 Implementation status of recent language syntax
+
+The compiler currently accepts and tests `=>` single-statement bodies,
+`typeof(value) is Type`, ignored parameters written as `_`, and open-ended
+array slices. The `pre` and `post` syntax remains part of the language design
+but is not yet implemented by the current parser or MIR pipeline. Until that
+work is complete, examples containing contracts are specification examples,
+not compilable programs. The intended semantics are compile-time-only: the
+compiler must prove them against MIR and discard all contract metadata before
+code generation; no runtime assertion is permitted.
+
 ## 2. Installation and building the compiler
 
 ### 2.1 Build from a source checkout
@@ -167,7 +203,7 @@ The table name is a descriptive dependency key; module identity still comes from
 
 The project root is the directory containing the project TOML file. The configuration filename is conventionally `<project>.toml`, where `<project>` matches `[project].name`.
 
-Numeric iteration ranges require both endpoints and use inclusive bounds: `for 0..10 |i| { ... }`. With `step`, only values reached by the arithmetic progression are emitted; an upper bound skipped by the step is not inserted. Range modifiers such as `..<`, `..=`, `>..`, and `>..<` are rejected. Open-ended ranges such as `..10` and `3..` are rejected.
+Numeric iteration ranges retain their documented loop semantics and are distinct from array slices. Array slicing supports open endpoints inside indexing brackets: `array[..]`, `array[0..]`, `array[3..]`, and `array[..3]`. Slice endpoints are inclusive; an omitted start means zero and an omitted end means the final valid array index. See the Language Specification for the full slicing rules.
 The native backend represents `Real32` memory cells as IEEE-754 binary32 in structures, arrays, and addressed memory, converting to its binary64 register representation for arithmetic. Stores and explicit conversions preserve the binary32 rounding point. `Real` and `Real64` remain binary64.
 
 `routine { ... }` and statement-form `async { ... }` lower to the same HIR scheduling operation; they are not two distinct execution primitives in the single-threaded lowering path.
@@ -265,22 +301,26 @@ path = "benches"
 
 `bench.path` selects the directory scanned by `paxsy bench`. The current benchmark command measures lexer throughput on `.px` files and reports token counts and median timings.
 
-### 4.6 Debugger settings
+### 4.6 Debugger and Lua console
+
+The debugger has one command interface: an embedded Lua console. It does not
+provide a separate debugger command grammar, fullscreen TUI, or debugger flags.
+The project setting below is the only retained debugger setting:
 
 ```toml
 [debug]
 enabled = true
-breakpoints = ["main"]
-run = false
-regs = false
-stepi = 0
-trace_memory = false
-trace_registers = false
-trace_all = false
-trace_file = "build/debug.trace"
 ```
 
-The integrated debugger reads its settings from `[debug]`. `enabled = false` prevents starting it. `breakpoints` is a comma-separated list in the TOML value and supports up to 16 entries. Additional keys control run-on-start, register display, instruction stepping, tracing, and the trace output path. Exact support depends on the active native debugging backend and host operating system.
+`enabled = false` disables the debugger. Breakpoints, stepping, inspection,
+watchpoints and automation are expressed as Lua calls instead of TOML keys.
+The shell currently loads the Lua 5.4 or 5.3 shared runtime library; on Debian/Ubuntu install
+`liblua5.4-0` (or `liblua5.3-0`), and on Arch Linux install `lua`.
+
+The native backend currently targets Linux x86-64 and uses `ptrace`. It rebuilds
+the project with optimisation disabled and emits `.pxdbg` source-line and
+`.pxvar` frame-slot sidecars for inspection. This backend is not the isolated
+Debug VM and must not be used as a security sandbox for untrusted binaries.
 
 ### 4.7 Git automation
 
@@ -301,23 +341,6 @@ embed_source = false
 
 When enabled, the native ELF build attempts to embed source metadata so that `paxsy recovery` can restore original source files from a compatible Paxsy-produced binary. This increases artifact size and should be enabled only when source recovery is desired.
 
-### 4.10 TOML section inventory
-
-The current project configuration uses these sections:
-
-- `[project]` — project name, version, description, authors.
-- `[build]` — target, optimisation level, output paths.
-- `[source]` — recursive source discovery (with legacy `[build].recursive` fallback).
-- `[artifacts]` — optional object, archive, PE, LLVM, MLIR, and CUDA outputs.
-- `[quality]` — diagnostic limit and warning policy.
-- `[test]` and `[bench]` — source directories for test and benchmark discovery.
-- `[debug]` — debugger enablement, breakpoints, stepping, registers, and trace options.
-- `[git]` — repository initialisation and post-build commit policy.
-- `[recovery]` — embedded source metadata policy.
-- `[dependencies]` — package/version entries added by `paxsy add`.
-
-Package manifests are separate from project configuration. The standard-library module registry is discovered by scanning `lib/std/src/**/*.px` for `module` declarations; `lib/std/std.toml` now contains package metadata only and no longer enumerates modules. Project `[include.<name>]` tables attach additional source files/directories, and new projects contain `src/mod.px` as the conventional source-level module entry point. Module identity continues to be defined by source `module` declarations; ordinary top-level declarations are file-local, while named module declarations are project-wide. SSA Phi-edge expression sinking remains conservative: Phi-edge uses are counted and analysed, but expressions are not yet moved onto individual incoming edges.
-
 ### 4.9 Reading and changing settings
 
 ```sh
@@ -328,6 +351,23 @@ paxsy meta
 
 `config` reads or writes one `section.key` in the project TOML in the current directory. Strings should be passed as ordinary text (Paxsy quotes them); numbers and booleans are written as TOML scalars. `meta` prints the project's identity, target, and optimisation setting.
 
+### 4.10 TOML section inventory
+
+The current project configuration uses these sections:
+
+- `[project]` — project name, version, description, authors.
+- `[build]` — target, optimisation level, output paths.
+- `[source]` — recursive source discovery (with legacy `[build].recursive` fallback).
+- `[artifacts]` — optional object, archive, PE, LLVM, MLIR, and CUDA outputs.
+- `[quality]` — diagnostic limit and warning policy.
+- `[test]` and `[bench]` — source directories for test and benchmark discovery.
+- `[debug]` — debugger enablement; interactive debugger operations are controlled through Lua.
+- `[git]` — repository initialisation and post-build commit policy.
+- `[recovery]` — embedded source metadata policy.
+- `[dependencies]` — package/version entries added by `paxsy add`.
+
+Package manifests are separate from project configuration. The standard-library module registry is discovered by scanning `lib/std/src/**/*.px` for `module` declarations; `lib/std/std.toml` now contains package metadata only and no longer enumerates modules. Project `[include.<name>]` tables attach additional source files/directories, and new projects contain `src/mod.px` as the conventional source-level module entry point. Module identity continues to be defined by source `module` declarations; ordinary top-level declarations are file-local, while named module declarations are project-wide. SSA Phi-edge expression sinking remains conservative: Phi-edge uses are counted and analysed, but expressions are not yet moved onto individual incoming edges.
+
 ## 5. Compilation model
 
 A normal build proceeds through these stages:
@@ -336,8 +376,9 @@ A normal build proceeds through these stages:
 2. **Lexing and parsing** — turn source text into tokens and syntax trees.
 3. **Project semantic analysis** — resolve names and modules and check types across the collected project sources.
 4. **HIR lowering** — lower typed syntax into Paxsy's typed high-level intermediate representation.
-5. **Optimisation** — run bounded optimisation rounds. CFG analysis computes reachability and dominators; supported scalar-local CFGs also receive SSA value numbering and explicit Phi placement. Other HIR passes perform propagation, GVN, folding, strength reduction, store elimination, and DCE.
-6. **Emission** — the selected backend writes executable or intermediate artifacts.
+5. **MIR construction and contract analysis** — where `pre` or `post` contracts are supported, lower the relevant function and call-site facts to MIR and prove the contracts at compile time. Contract expressions are not runtime statements and are never emitted into the binary.
+6. **Optimisation** — run bounded optimisation rounds. CFG analysis computes reachability and dominators; supported scalar-local CFGs also receive SSA value numbering and explicit Phi placement. Other HIR passes perform propagation, GVN, folding, strength reduction, store elimination, and DCE.
+7. **Emission** — the selected backend writes executable or intermediate artifacts.
 
 The native x86-64 backend emits machine code in-process. The ordinary Linux output is a statically linked ELF executable. The PE backend writes a Windows PE32+ image. LLVM-style, MLIR, and CUDA emitters are separate output routes and should be treated as generated representations rather than promises of identical native-backend behaviour.
 
@@ -485,20 +526,59 @@ func main(): Void {
 
 The equivalent single-member import is `use graphics::geometry::area;`. Module declarations with the same qualified name may be split across source files; their declarations are collected into the same namespace. A repeated declaration of the same member is still a duplicate definition.
 
-Consult [StandardLibraryReference.md](StandardLibraryReference.md) for standard-library modules and APIs. Consult [LanguageSpecification.md](../lang/LanguageSpecification.md) for language syntax and semantics.
+Consult [StandardLibraryReference.md](StandardLibraryReference.md) for standard-library modules and APIs. Consult [LanguageSpecification.md](LanguageSpecification.md) for language syntax and semantics.
 
 ## 10. Debugging
 
-`paxsy debug [path]` builds the project using the native debug target and launches the integrated debugger. The debugger uses the generated symbol information and supports the debugger commands exposed by the current native debugging implementation. Configuration is read from `[debug]`, including breakpoints, register display, stepping, and trace settings.
+`paxsy debug [path]` builds the project with debug metadata and opens the
+embedded Lua console. Lua is the only debugger command language. The shell
+supports standard Lua expressions, functions, tables, loops and multiline
+chunks, plus the Paxsy `debug.*` API.
 
-A practical workflow is:
+Interactive example:
 
 ```sh
-paxsy check
 paxsy debug
 ```
 
-The debug command rebuilds the project before launching the session so that the executable corresponds to the current sources. Debugging is host- and backend-dependent; do not assume that a Linux `ptrace` workflow is available on every operating system.
+```lua
+assert(debug.breakpoint("main"))
+debug.continue()
+debug.registers()
+debug.where()
+debug.locals()
+debug.memory.map()
+debug.continue()
+```
+
+A source-line breakpoint can be set with
+`debug.breakpoint("src/main.px", 12)`. An address breakpoint can be set with
+`debug.breakpoint("*0x401000")`. `debug.stepi(10)` executes ten machine
+instructions; `debug.step_source()` and `debug.next()` use available source
+mappings. `debug.memory.read(address, count)` returns a Lua array of machine
+words, while `debug.memory.write(address, value)` writes one word. Use
+`debug.help()` for the current built-in API list.
+
+The same Lua language can be used non-interactively by redirecting a script:
+
+```sh
+paxsy debug < inspect.lua
+```
+
+Redirected input is evaluated as one Lua chunk, so multiline blocks and local
+variables work normally. There is no flag-driven debugger batch mode. The Lua
+shell removes direct host I/O, process, package-loading and coroutine libraries,
+limits its managed heap to 64 MiB, and applies a best-effort instruction budget
+per submitted chunk. These are command-shell safeguards, not an isolation
+boundary for the debugged native process.
+
+The current native backend still runs the inferior directly on the host under
+`ptrace`; it does not yet create a virtual machine or a security sandbox. It
+cannot observe every guest load/store, provide complete reverse execution, or
+report exact physical cache contents. Do not use it to execute untrusted
+binaries. The isolated Debug VM, complete event journal, deterministic
+snapshots and reverse execution remain separate implementation milestones.
+The current native session targets Linux x86-64.
 
 ## 11. Disassembly and recovery
 
@@ -598,7 +678,7 @@ paxsy clean
 
 ## 16. Related documentation
 
-- [Language Specification](../lang/LanguageSpecification.md) — syntax, types, control flow, and language semantics.
+- [Language Specification](LanguageSpecification.md) — syntax, types, control flow, and language semantics.
 - [Code Style Guide](CodeStyleGuide.md) — source conventions and formatting expectations.
 - [Standard Library Reference](StandardLibraryReference.md) — standard-library modules and public APIs.
 
@@ -606,7 +686,16 @@ This manual is the primary user-facing reference for installing and operating th
 
 
 
-## Compile-time evaluation status
+## 17. Compile-time evaluation status
+
+Function contracts have a separate MIR-level rule from `static` constant
+evaluation. `pre` and `post` are compile-time proof obligations: callers must
+establish preconditions, and function bodies must establish postconditions
+under those preconditions. Their expressions are analysed after MIR lowering
+and are discarded after compilation. They must never become runtime checks
+or contribute code/data to the output binary. This section describes the
+required language semantics; it does not by itself claim that every compiler
+backend or release has complete contract-proof support.
 
 `static` is the sole compile-time declaration modifier and marks compile-time type parameters. `comptime` is not reserved and is lexed as an ordinary identifier; it does not enable compile-time function execution.
 

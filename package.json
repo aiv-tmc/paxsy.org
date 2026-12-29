@@ -1,31 +1,36 @@
 {
   "name": "paxsy-website",
-  "version": "1.0.16",
+  "version": "1.3.0",
   "private": true,
-  "description": "The Paxsy website: documentation, community and installer.",
+  "description": "Paxsy language website, documentation and community platform.",
   "main": "server/app.js",
   "scripts": {
-    "start": "node server/app.js"
+    "start": "node server/app.js",
+    "check": "node --check global.js && node --check server/app.js && node --check server/src/db.js && node --check server/src/forum.js && node --check server/src/routes.js && node --check server/src/pages.js && node --check server/src/account.js && node --check server/src/auth.js && node --check server/scripts-migrate-sqlite-to-mysql.js && node --check server/src/console.js && node --check assets/js/account.js && node --check assets/js/editor.js && node --check assets/js/forum.js && node --check assets/js/markdown.js && node --check assets/js/new.js && node --check assets/js/paxsy-highlight.js && node --check assets/js/playground.js && node --check assets/js/site.js && node --check assets/js/snowfall.js && node --check assets/js/view.js",
+    "promote-admin": "node server/scripts-promote-admin.js",
+    "migrate:sqlite": "node server/scripts-migrate-sqlite-to-mysql.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.5 <23",
+    "npm": ">=10"
   },
   "dependencies": {
-    "better-sqlite3": "13.2.0",
     "compression": "1.8.2",
     "csrf-sync": "4.2.1",
     "dotenv": "16.6.1",
-    "express": "4.22.3",
-    "express-rate-limit": "7.5.1",
+    "express": "5.1.0",
+    "express-rate-limit": "8.2.1",
     "express-session": "1.19.0",
     "helmet": "8.3.1",
     "marked": "12.0.2",
+    "mysql2": "3.14.5",
     "passport": "0.7.0",
     "passport-apple": "2.0.2",
     "passport-github2": "0.1.12",
     "passport-gitlab2": "5.0.0",
     "passport-google-oauth20": "2.0.0",
     "passport-linkedin-oauth2": "2.0.0",
-    "passport-microsoft": "1.1.0"
+    "passport-microsoft": "1.1.0",
+    "sanitize-html": "2.17.0"
   }
 }

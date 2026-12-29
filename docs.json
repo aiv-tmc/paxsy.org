@@ -1,8 +1,9 @@
 {
-  "_comment": "The single list of documents. slug = address /docs/<slug>; file = name inside downloads/; home = block on the home page; search = used by community search; skills = copied into the SKILLS.zip archives. After editing run: node tools/release.mjs",
+  "_comment": "The single list of documents. slug = address https://docs.paxsy.org/<slug>; file = name inside downloads/; home = block on the home page; search = used by community search; skills = copied into the SKILLS.zip archives. After editing run: node tools/release.mjs",
   "docs": [
     {
       "slug": "language-specification",
+      "summary": "Every rule of the language, with examples.",
       "file": "LanguageSpecification.md",
       "title": "Language Specification",
       "short": "Specification",
@@ -13,6 +14,7 @@
     },
     {
       "slug": "standard-library",
+      "summary": "What is ready to use and how to call it.",
       "file": "StandardLibraryReference.md",
       "title": "Standard Library Reference",
       "short": "Standard library",
@@ -23,6 +25,7 @@
     },
     {
       "slug": "toolchain-manual",
+      "summary": "Install, create a project, build and debug. Start here.",
       "file": "ToolchainUserManual.md",
       "title": "Toolchain User Manual",
       "short": "Toolchain manual",
@@ -33,6 +36,7 @@
     },
     {
       "slug": "code-style",
+      "summary": "How to name and format Paxsy code.",
       "file": "CodeStyleGuide.md",
       "title": "Code Style Guide",
       "short": "Code style",
@@ -42,7 +46,41 @@
       "skills": true
     },
     {
+      "slug": "target-architecture",
+      "summary": "Which platforms the compiler can build for.",
+      "file": "TargetArchitecture.md",
+      "title": "Target Architecture",
+      "short": "Target architecture",
+      "kind": "Markdown",
+      "home": false,
+      "search": true,
+      "skills": false
+    },
+    {
+      "slug": "debug-vm",
+      "summary": "Debugger limits today and what is planned.",
+      "file": "DebugVM.md",
+      "title": "Debug VM Architecture",
+      "short": "Debug VM",
+      "kind": "Markdown",
+      "home": false,
+      "search": true,
+      "skills": false
+    },
+    {
+      "slug": "debug-interface",
+      "summary": "Commands of the Lua debugging console.",
+      "file": "DebugInterface.md",
+      "title": "Debug Interface",
+      "short": "Debug interface",
+      "kind": "Markdown",
+      "home": false,
+      "search": true,
+      "skills": false
+    },
+    {
       "slug": "license",
+      "summary": "Terms for using Paxsy.",
       "file": "LICENSE",
       "title": "License",
       "short": "License",

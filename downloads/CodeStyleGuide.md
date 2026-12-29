@@ -12,7 +12,7 @@ This principle does not mean that code should be verbose for its own sake. It me
 
 ### Explicit Is Better Than Implicit
 
-A reader should be able to understand the behaviour of a piece of code without consulting external documentation or inferring hidden state. Whenever a choice exists between making something explicit and leaving it implicit, the explicit choice should be preferred.
+A reader should be able to understand the behaviour of a piece of code without consulting external documentation or inferring hidden state. Paxsy's guiding philosophy is that the language must not decide for the programmer, silently perform low-level actions, or require the programmer to memorise hidden conventions. Type inference and convenient type abstractions are welcome when they make code easier to write without hiding a meaningful machine-level operation. The important distinction is between a compiler-level convenience, such as inferring a local numeric type or promoting compatible arithmetic operands, and a hidden runtime action, such as allocating memory, copying a large object, transferring ownership, starting a thread, or suppressing an error.
 
 In practice, this principle manifests in several ways. Public APIs should annotate the types of their parameters and their return values, so that a caller can understand the interface without reading the implementation. Struct fields should annotate their types, so that the layout of the struct is clear from its definition. Module-level variables should annotate their types, so that the reader does not have to trace the flow of assignments to determine what type the variable has. When a type is obvious from the initializer and the variable is a local binding, the `Auto` inference mechanism may be used, because the reader can see the type by looking at the initializer on the same line; but even here, explicit annotation is never wrong and is sometimes preferable for the sake of uniformity.
 
@@ -24,7 +24,7 @@ An error that occurs during the execution of a program should be detected as clo
 
 Every resource acquisition must be paired with a cleanup path. When a function opens a file, allocates memory, or acquires a lock, it must ensure that the resource is released on every exit path, whether the function returns normally or propagates an error. The `defer` statement is the idiomatic mechanism for this pairing, and its use is strongly encouraged.
 
-Inputs should be validated at the point of entry to a function, and errors should be returned immediately. A function that checks its preconditions at the beginning is easier to read and easier to trust than one whose preconditions are scattered throughout its body. When a precondition is violated, the function should return an error rather than continue with a value that is known to be invalid.
+External inputs should be validated at the point where they enter the program, and errors should be returned or handled immediately. This is ordinary runtime validation because input data is not known until the program runs. Do not confuse it with the language-level `pre` contract: `pre` is a compile-time MIR proof obligation and is not emitted as a runtime check. A function may use both: validate external data with ordinary code, then call a function whose `pre` contract the compiler can prove from the validated control flow.
 
 ### Minimalism
 
@@ -39,6 +39,44 @@ When in doubt, prefer the simpler construct. If a language feature can express a
 All identifiers, comments, and documentation in Paxsy code must be written in English. This rule ensures that code can be read and maintained by programmers around the world, and it is consistent with the convention established by the standard library and the language specification.
 
 The rule applies to variable names, function names, type names, module names, and any other identifier that the programmer chooses. It also applies to comments and documentation, including documentation comments and inline comments. The rule does not apply to string literals that are part of the program's data, which may contain text in any language that the program supports.
+
+## Programmer Control and Visible Behaviour
+
+Paxsy code should make important decisions visible at the point where they
+matter. In particular:
+
+- Do not rely on implicit narrowing, hidden allocation, implicit ownership
+  transfer, automatic cleanup, or silent error suppression.
+- Allow the language's documented implicit numeric conversions where they are well-defined and predictable. Use `as` when the source should explicitly request a particular destination type, especially for narrowing, reinterpretation, or a conversion whose intent would otherwise be unclear.
+- Use `try` or `catch` for error-bearing calls; do not discard an error
+  without an explicit decision.
+- Keep resource acquisition and release visible. Use `defer` when it is the
+  chosen cleanup mechanism, and place it next to acquisition.
+- Prefer explicit type annotations at public interfaces and wherever
+  inference would make storage, ABI, or conversion behaviour unclear.
+- Use `=>` only for a body containing one statement. Use braces when a body
+  contains multiple statements.
+- Use `is` for type tests and `==` for value equality; do not conflate them.
+- Use `_` only when an argument is intentionally ignored.
+- Treat `pre` and `post` as compile-time MIR contracts, never as runtime
+  assertions or input validation. Contract expressions must be pure and
+  provable from the MIR facts available to the compiler.
+
+Type convenience is not itself a violation of explicitness. A local may
+use inferred type when its initializer makes the type apparent, and arithmetic
+may use the language's documented implicit promotion rules. The programmer
+should not have to annotate every intermediate scalar merely to satisfy the
+compiler. Explicitness is most important where the generated program performs
+an operation with observable cost or risk: memory management, I/O, resource
+lifetime, concurrency, error handling, and low-level representation changes.
+
+A language feature or library operation that performs runtime work must make
+that work discoverable and document its cost, failure modes, ownership effects,
+and target dependencies. The compiler may provide convenient type inference,
+type aliases, and compatible implicit conversions; those conveniences must not
+silently allocate, copy, free, perform I/O, start concurrency, or change
+ownership. The existence of a convenience API is not permission to hide its
+behaviour.
 
 ## File Organisation
 
@@ -468,7 +506,7 @@ static constant introduces a name for a value. A type alias such as
 
 Do not write examples that depend on static functions, static blocks, or
 `static let` executing at compile time until those features are implemented
-end to end. Consult the [Toolchain User Manual](ToolchainUserManual.md#compile-time-evaluation-status)
+end to end. Consult the [Toolchain User Manual](ToolchainUserManual.md#17-compile-time-evaluation-status)
 for the exact boundary.
 
 ### Struct, Union, and Enum Declarations
@@ -755,7 +793,11 @@ The control-flow constructs of Paxsy have a small number of style rules, all of 
 
 ### `if` and `else`
 
-The condition of an `if` statement is never enclosed in parentheses. The body of the `if`, the `else if`, and the `else` are always enclosed in braces, even when the body contains a single statement. The `if` construct may be used as an expression, and this form is encouraged over ternary-style logic.
+The condition of an `if` statement is never enclosed in parentheses. A body
+containing one statement may use the concise `=>` form or a bare statement;
+a body containing multiple statements uses braces. Prefer braces when they
+make branching easier to scan, and use `=>` when the single action is short
+and remains clear. The `if` construct may also be used as an expression.
 
 ```
 if num > 10 {
@@ -767,15 +809,15 @@ if num > 10 {
 let max = if a > b { a } else { b };
 ```
 
-The following code is not acceptable, because it encloses the condition in parentheses and omits the braces around a single-statement body:
+The following code is not acceptable because it encloses the condition in
+parentheses. The arrow form is a valid concise alternative for one statement:
 
 ```
 if (num > 10) {          // Parentheses are not used
     num = 10;
 }
 
-if num > 10
-    num = 10;            // Braces are mandatory
+if num > 10 => num = 10; // One statement; `=>` is explicit
 ```
 
 ### `match`

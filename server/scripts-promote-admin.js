@@ -1,14 +1,45 @@
 'use strict';
+
 const path = require('node:path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
-const Database = require('better-sqlite3');
-const db = new Database(path.resolve(__dirname, process.env.DATABASE_PATH || './data/paxsy.sqlite'));
-const [provider, providerUserId, role='admin'] = process.argv.slice(2);
-if (!provider || !providerUserId || !['member','moderator','admin'].includes(role)) {
-  console.error('Usage: node scripts-promote-admin.js <provider> <provider-user-id> [member|moderator|admin]');
-  process.exit(2);
+const mysql = require('mysql2/promise');
+
+async function main() {
+  const [provider, providerUserId, role = 'admin'] = process.argv.slice(2);
+  if (!provider || !providerUserId || !['member', 'moderator', 'admin'].includes(role)) {
+    console.error(
+      'Usage: node server/scripts-promote-admin.js <provider> <provider-user-id> [member|moderator|admin]',
+    );
+    process.exitCode = 2;
+    return;
+  }
+  const pool = mysql.createPool({
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    charset: 'utf8mb4',
+    connectionLimit: 1,
+  });
+  try {
+    const [rows] = await pool.execute(
+      'SELECT user_id FROM identities WHERE provider=? AND provider_user_id=?',
+      [provider, providerUserId],
+    );
+    if (!rows[0]) {
+      console.error('No account found for that provider identity. The user must sign in once first.');
+      process.exitCode = 1;
+      return;
+    }
+    await pool.execute('UPDATE users SET role=? WHERE id=?', [role, rows[0].user_id]);
+    console.log(`Updated ${provider} account to role ${role}. User ID: ${rows[0].user_id}`);
+  } finally {
+    await pool.end();
+  }
 }
-const identity = db.prepare('SELECT user_id FROM identities WHERE provider=? AND provider_user_id=?').get(provider, providerUserId);
-if (!identity) { console.error('No account found for that provider identity. The user must sign in once first.'); process.exit(1); }
-db.prepare('UPDATE users SET role=? WHERE id=?').run(role, identity.user_id);
-console.log(`Updated ${provider} account ${providerUserId} to role ${role}. User ID: ${identity.user_id}`);
+
+main().catch((error) => {
+  console.error('Could not update administrator role:', error);
+  process.exitCode = 1;
+});
