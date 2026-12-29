@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://paxsy.org/</loc></url>
+  <url><loc>https://docs.paxsy.org/</loc></url>
+  <url><loc>https://docs.paxsy.org/language-specification</loc></url>
+  <url><loc>https://docs.paxsy.org/standard-library</loc></url>
+  <url><loc>https://docs.paxsy.org/toolchain-manual</loc></url>
+  <url><loc>https://docs.paxsy.org/code-style</loc></url>
+  <url><loc>https://docs.paxsy.org/target-architecture</loc></url>
+  <url><loc>https://docs.paxsy.org/debug-vm</loc></url>
+  <url><loc>https://docs.paxsy.org/debug-interface</loc></url>
+  <url><loc>https://docs.paxsy.org/license</loc></url>
+  <url><loc>https://community.paxsy.org/</loc></url>
+</urlset>
