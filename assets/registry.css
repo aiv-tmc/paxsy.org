@@ -1,0 +1,7 @@
+.reg-bar,.reg nav{display:flex;flex-wrap:wrap;gap:1.25rem;padding:1rem}
+.reg{max-width:48rem;margin:0 auto;padding:1rem}
+.reg nav{padding:1rem 0}
+.reg label{display:block;margin:.75rem 0}
+.reg label input,.reg textarea{display:block;width:100%}
+.reg input,.reg textarea,.reg button{font:inherit;padding:.5rem}
+.reg pre{overflow-x:auto}

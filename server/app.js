@@ -128,6 +128,7 @@ async function start() {
   require('./src/forum')(app);
   require('./src/routes')(app, { ...auth, SESSION_COOKIE });
   require('./src/console')(app);
+  await require('./src/registry')(app);
   require('./src/pages')(app, { BASE_URL, DOCS_URL, COMMUNITY_URL });
 
   // Scripts and styles are revalidated on every visit, so a new release appears at once.

@@ -673,3 +673,41 @@ document.querySelectorAll('img[data-optional]').forEach((img) => {
     });
   });
 })();
+
+/* ---------- Site-wide menu and community updates ---------- */
+(() => {
+  const main = location.origin.replace(/\/\/(community|docs)\./, '//');
+  const link = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text });
+  const bar = document.createElement('nav');
+  bar.className = 'site-bar';
+  bar.setAttribute('aria-label', 'Site');
+  for (const [path, text] of [['/', 'Paxsy'], ['https://docs.paxsy.org/', 'Docs'], ['/libraries', 'Libraries'], ['/news', 'News'], ['https://community.paxsy.org/', 'Community'], ['/account/', 'Account']])
+  {
+    const a = bar.appendChild(link(path.startsWith('/') ? main + path : path, text));
+    const here = path.startsWith('https:') ? location.hostname === new URL(path).hostname : path !== '/' && location.pathname.startsWith(path);
+    if (here) a.setAttribute('aria-current', 'page');
+  }
+  document.body.prepend(bar);
+
+  const target = document.querySelector('main');
+  if (!target || location.pathname !== '/' || /^(docs|community)\./.test(location.hostname)) return;
+  fetch('/api/hub')
+    .then((res) => (res.ok ? res.json() : Promise.reject()))
+    .then(({ news, libraries }) => {
+      const section = document.createElement('section');
+      section.className = 'container';
+      const block = (title, items) => {
+        if (!items.length) return;
+        section.append(Object.assign(document.createElement('h2'), { textContent: title }));
+        for (const [href, text] of items) {
+          const p = document.createElement('p');
+          p.append(link(href, text));
+          section.append(p);
+        }
+      };
+      block('Latest news', news.map((n) => [`/news/${n.slug}`, n.title]));
+      block('New in libraries', libraries.map((l) => [`/libraries/${l.name}`, `${l.name} ${l.latest}: ${l.description}`]));
+      if (section.children.length) target.append(section);
+    })
+    .catch(() => {});
+})();
