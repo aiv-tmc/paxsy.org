@@ -82,7 +82,17 @@ func main(): Void {
 
   (async () => {
     let index = 0;
-    let length = samples[0][1].length;
+    let length = 0;
+    const type = async () => {
+      const text = samples[index][1];
+      while (length < text.length) {
+        if (visible) show(text.slice(0, ++length), true);
+        await wait(28);
+      }
+    };
+    code.parentElement.style.minHeight = `${code.parentElement.offsetHeight}px`;
+    code.textContent = '';
+    await type();
     for (;;) {
       await wait(2600);
       while (length > 0) {
@@ -95,12 +105,9 @@ func main(): Void {
         await wait(18);
       }
       index = (index + 1) % samples.length;
-      const [file, text] = samples[index];
+      const [file] = samples[index];
       name.textContent = file;
-      while (length < text.length) {
-        if (visible) show(text.slice(0, ++length), true);
-        await wait(28);
-      }
+      await type();
     }
   })();
 })();

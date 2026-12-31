@@ -18,7 +18,7 @@ const MAX_OUTPUT = 32 * 1024;
 const RUN_TIMEOUT_MS = 12_000;
 let runningJobs = 0;
 
-function runSandbox(binary, runtimeDir, workspace, args) {
+function runSandbox(binary, runtimeDir, workspace, args, input = '') {
   return new Promise((resolve, reject) => {
     const mounts = [
       '--unshare-all',
@@ -87,8 +87,10 @@ function runSandbox(binary, runtimeDir, workspace, args) {
         'bwrap',
         ...mounts,
       ],
-      { cwd: workspace, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { PATH: '/usr/bin:/bin' } },
+      { cwd: workspace, stdio: ['pipe', 'pipe', 'pipe'], detached: true, env: { PATH: '/usr/bin:/bin' } },
     );
+    child.stdin.on('error', () => {}); // the program may exit without reading
+    child.stdin.end(input);
     let output = '',
       truncated = false,
       settled = false;
@@ -143,6 +145,7 @@ module.exports = (app) => {
     csrf,
     async (req, res) => {
       const source = req.body?.source;
+      const input = typeof req.body?.input === 'string' ? req.body.input.slice(0, 4000).replace(/\n?$/, '\n') : '';
       if (typeof source !== 'string' || !source.trim())
         return res.status(400).json({ error: 'Write a Paxsy program first.' });
       if (Buffer.byteLength(source, 'utf8') > MAX_SOURCE)
@@ -217,7 +220,7 @@ module.exports = (app) => {
             exitCode: build.code,
             output: build.output || 'Build failed without compiler output.',
           });
-        const run = await runSandbox(realBinary, runtimeDir, workspace, ['run']);
+        const run = await runSandbox(realBinary, runtimeDir, workspace, ['run'], input);
         return res.json({
           ok: run.code === 0,
           stage: 'run',

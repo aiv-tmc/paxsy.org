@@ -8,6 +8,10 @@
   const output = root.querySelector('[data-playground-output]');
   const status = root.querySelector('[data-playground-status]');
   const highlighted = root.querySelector('[data-playground-highlight]');
+  const stdin = root.querySelector('#paxsy-stdin');
+  stdin.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') button.click();
+  });
   // ---- Highlighted layer under the transparent textarea ----
   const DROP_MS = 260; // must match the px-drop animation in global.css
   const MAX_DROPS = 40; // long pastes are not animated character by character
@@ -164,7 +168,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ source: editor.value }),
+        body: JSON.stringify({ source: editor.value, input: stdin.value }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);

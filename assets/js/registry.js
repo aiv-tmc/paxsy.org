@@ -58,6 +58,3 @@ for (const button of document.querySelectorAll('[data-delete]'))
   put('title', data.title);
   put('body', data.body);
 })();
-
-for (const a of document.querySelectorAll('.reg-bar a'))
-  if (a.pathname !== '/' && a.host === location.host && location.pathname.startsWith(a.pathname)) a.setAttribute('aria-current', 'page');

@@ -34,10 +34,9 @@ const run = (sql, ...p) => db.prepare(sql).run(...p);
 const page = (res, title, body) =>
   res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} | Paxsy</title>
-<link rel="stylesheet" href="/global.css?v=2.0.0"><link rel="stylesheet" href="/assets/registry.css"></head><body>
-<header class="reg-bar"><a href="/"><b>Paxsy</b></a><a href="/libraries">Libraries</a><a href="/news">News</a>
-<a href="https://docs.paxsy.org/">Docs</a><a href="https://community.paxsy.org/">Community</a><a href="/me">My libraries</a><a href="/account/">Account</a></header>
-<main class="reg">${body}</main><script src="/assets/js/registry.js" defer></script></body></html>`);
+<link rel="icon" href="/assets/brand/paxsy-tab.svg?v=2.1.0" type="image/svg+xml"><link rel="stylesheet" href="/global.css?v=2.1.0"><link rel="stylesheet" href="/assets/registry.css"></head><body>
+<a class="reg-logo" href="/" aria-label="Paxsy home"><img src="/assets/brand/paxsy-logo.svg" alt="Paxsy" width="44" height="44"></a>
+<main class="reg">${body}</main><footer class="reg-foot"><a href="/libraries">Libraries</a><a href="/me">My libraries</a><a href="/news">News</a><a href="https://docs.paxsy.org/">Docs</a><a href="https://community.paxsy.org/">Community</a><a href="/account/">Account</a></footer><script src="/assets/js/registry.js" defer></script></body></html>`);
 const missing = (res) => page(res.status(404), 'Not found', '<h1>Page not found</h1><p><a href="/libraries">Browse libraries</a></p>');
 
 module.exports = async (app) => {
